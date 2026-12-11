@@ -1,18 +1,14 @@
+"""Preload the UniFace model in the local models directory."""
 from pathlib import Path
 
-from uniface.constants import YOLOv8FaceWeights
-from uniface.detection import YOLOv8Face
-from uniface.model_store import set_cache_dir
+from app import load_detector
 
-project_dir = Path(__file__).resolve().parent
-model_dir = project_dir / "models"
-model_dir.mkdir(exist_ok=True)
-set_cache_dir(str(model_dir))
 
-print("Downloading/checking YOLOv8-Lite-S (~7.4 MB)...")
-YOLOv8Face(
-    model_name=YOLOv8FaceWeights.YOLOV8_LITE_S,
-    nms_mode="numpy",
-    providers=["CPUExecutionProvider"],
-)
-print(f"Done. Model cache: {model_dir}")
+def main():
+    model_dir = Path(__file__).resolve().parent / "models"
+    load_detector(model_dir=model_dir)
+    print(f"Model cache: {model_dir}")
+
+
+if __name__ == "__main__":
+    main()

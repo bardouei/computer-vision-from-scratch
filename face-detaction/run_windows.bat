@@ -1,3 +1,3 @@
 @echo off
-python app.py
-pause
+python "%~dp0app.py" %*
+exit /b %ERRORLEVEL%

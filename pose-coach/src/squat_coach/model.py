@@ -1,23 +1,44 @@
-"""Download/load the MediaPipe pose model."""
+"""Find or cache the MediaPipe pose model."""
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from urllib.request import urlretrieve
+from zipfile import is_zipfile
+
 from .config import MODEL_PATH, MODEL_URL
 
+BUNDLED_MODEL = Path(__file__).resolve().parents[2] / "pose_landmarker_lite.task"
 
-def ensure_model(path=MODEL_PATH):
-    path = Path(path).expanduser()
-    if path.is_file() and path.stat().st_size:
-        return path
-    path.parent.mkdir(parents=True, exist_ok=True)
+
+def _usable(path):
+    return path.is_file() and is_zipfile(path)
+
+
+def ensure_model(path=None):
+    if path is not None:
+        explicit = Path(path).expanduser()
+        if not _usable(explicit):
+            raise ValueError(f"Expected a local MediaPipe .task archive: {explicit}")
+        return explicit
+
+    if _usable(BUNDLED_MODEL):
+        return BUNDLED_MODEL
+    if _usable(MODEL_PATH):
+        return MODEL_PATH
+
+    MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
     print("Downloading MediaPipe pose model...")
+    with NamedTemporaryFile(prefix=".pose-", suffix=".task", dir=MODEL_PATH.parent, delete=False) as file:
+        pending = Path(file.name)
     try:
-        urlretrieve(MODEL_URL, path)
-        if not path.is_file() or path.stat().st_size == 0:
-            raise RuntimeError("Downloaded model was empty")
-    except Exception as exc:
-        path.unlink(missing_ok=True)
-        raise RuntimeError("Could not download pose model. Check your connection.") from exc
-    return path
+        urlretrieve(MODEL_URL, pending)
+        if not _usable(pending):
+            raise RuntimeError("The download is not a MediaPipe .task archive")
+        pending.replace(MODEL_PATH)
+    except (OSError, RuntimeError) as exc:
+        raise RuntimeError("Could not cache the pose model. Supply a local file with --model.") from exc
+    finally:
+        pending.unlink(missing_ok=True)
+    return MODEL_PATH
 
 
 def create_landmarker(model_path):

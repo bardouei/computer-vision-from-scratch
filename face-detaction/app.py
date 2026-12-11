@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import platform
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -70,118 +71,137 @@ def draw_face(frame, face) -> None:
             )
 
 
-def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Live webcam face detection with YOLOv8-Lite-S + 5 facial landmarks"
-    )
-    parser.add_argument("--camera", type=int, default=0, help="Webcam index (default: 0)")
-    parser.add_argument(
-        "--confidence",
-        type=float,
-        default=0.50,
-        help="Minimum face confidence, 0..1 (default: 0.50)",
-    )
-    parser.add_argument(
-        "--width", type=int, default=1280, help="Requested webcam width (default: 1280)"
-    )
-    parser.add_argument(
-        "--height", type=int, default=720, help="Requested webcam height (default: 720)"
-    )
-    parser.add_argument(
-        "--no-mirror",
-        action="store_true",
-        help="Do not mirror the webcam preview",
-    )
-    return parser.parse_args()
+def parse_args(argv=None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="YOLOv8-Lite-S face and landmark detection")
+    input_options = parser.add_mutually_exclusive_group()
+    input_options.add_argument("--camera", type=int, default=0, help="Webcam index (default: 0)")
+    input_options.add_argument("--image", type=Path, help="Detect faces in an image without opening a window")
+    parser.add_argument("--output", type=Path, help="Annotated image path (default: INPUT_faces.png)")
+    parser.add_argument("--confidence", type=float, default=0.50, help="Minimum face confidence (default: 0.50)")
+    parser.add_argument("--width", type=int, default=1280, help="Requested webcam width (default: 1280)")
+    parser.add_argument("--height", type=int, default=720, help="Requested webcam height (default: 720)")
+    parser.add_argument("--no-mirror", action="store_true", help="Disable mirrored webcam preview")
+    args = parser.parse_args(argv)
+    if not 0 <= args.confidence <= 1:
+        parser.error("confidence must be between 0 and 1")
+    if args.camera < 0 or args.width <= 0 or args.height <= 0:
+        parser.error("camera must be >= 0 and frame dimensions must be positive")
+    if args.output and args.image is None:
+        parser.error("--output requires --image")
+    if args.image is not None and not args.image.is_file():
+        parser.error(f"Image not found: {args.image}")
+    return args
 
 
-def main() -> int:
-    args = parse_args()
-
-    if not (0.0 <= args.confidence <= 1.0):
-        print("Error: --confidence must be between 0 and 1.")
-        return 2
-
-    project_dir = Path(__file__).resolve().parent
-    model_dir = project_dir / "models"
-    model_dir.mkdir(exist_ok=True)
-
-    # Keep the automatically downloaded ONNX model inside this project.
+def load_detector(confidence=0.50, *, model_dir=None):
+    if model_dir is None:
+        model_dir = Path(__file__).resolve().parent / "models"
+    model_dir = Path(model_dir)
+    model_dir.mkdir(parents=True, exist_ok=True)
     set_cache_dir(str(model_dir))
-
-    print("Loading YOLOv8-Lite-S face model...")
-    print("On the first run, UniFace will download the ~7.4 MB model into ./models")
-
-    detector = YOLOv8Face(
+    return YOLOv8Face(
         model_name=YOLOv8FaceWeights.YOLOV8_LITE_S,
-        confidence_threshold=args.confidence,
+        confidence_threshold=confidence,
         nms_threshold=0.45,
         nms_mode="numpy",
         providers=["CPUExecutionProvider"],
     )
 
-    cap = open_camera(args.camera)
-    if not cap.isOpened():
-        print(f"Could not open camera {args.camera}.")
-        if sys.platform == "darwin":
-            print(
-                "On macOS, allow camera access for Terminal/Python in "
-                "System Settings > Privacy & Security > Camera."
-            )
-        print("You can also try another camera, for example: python app.py --camera 1")
-        return 1
 
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, args.width)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, args.height)
+def annotate_faces(frame, detector) -> int:
+    faces = detector.detect(frame)
+    for face in faces:
+        draw_face(frame, face)
+    return len(faces)
 
-    window_name = "YOLOv8-Lite-S Face + 5 Landmarks | Q / ESC = quit"
-    cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
 
-    previous_time = time.perf_counter()
-    smoothed_fps = 0.0
+def image_output_path(source: Path, output: Path | None) -> Path:
+    output = output if output is not None else source.with_name(f"{source.stem}_faces.png")
+    if source.resolve() == output.resolve() or (
+        source.exists() and output.exists() and source.samefile(output)
+    ):
+        raise ValueError("Image output must be different from the input")
+    return output
 
-    print("Webcam started. Press Q or ESC to quit.")
 
+def run_image(source: Path, output: Path, detector) -> int:
+    output = image_output_path(source, output)
+    frame = cv2.imread(str(source))
+    if frame is None:
+        raise RuntimeError(f"Could not read image: {source}")
+    count = annotate_faces(frame, detector)
+    ok, encoded = cv2.imencode(output.suffix.lower(), frame)
+    if not ok:
+        raise RuntimeError(f"Could not encode annotated image: {output}")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    temporary = None
     try:
+        with tempfile.NamedTemporaryFile(prefix=".faces-", dir=output.parent, delete=False) as file:
+            temporary = Path(file.name)
+            file.write(encoded.tobytes())
+        temporary.replace(output)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+    return count
+
+
+def run_camera(args, detector) -> None:
+    cap = open_camera(args.camera)
+    window_name = "YOLOv8-Lite-S Face + 5 Landmarks | Q / ESC = quit"
+    window_open = False
+    try:
+        if not cap.isOpened():
+            message = f"Could not open camera {args.camera}. Try a different camera index."
+            if sys.platform == "darwin":
+                message += " Check Camera permissions in System Settings."
+            raise RuntimeError(message)
+
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, args.width)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, args.height)
+        cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
+        window_open = True
+        previous_time = time.perf_counter()
+        smoothed_fps = 0.0
+
         while True:
             ok, frame = cap.read()
             if not ok or frame is None:
-                print("Failed to read a frame from the webcam.")
-                break
-
+                raise RuntimeError("Failed to read a frame from the webcam")
             if not args.no_mirror:
                 frame = cv2.flip(frame, 1)
-
-            faces = detector.detect(frame)
-
-            for face in faces:
-                draw_face(frame, face)
-
+            count = annotate_faces(frame, detector)
             now = time.perf_counter()
-            dt = max(now - previous_time, 1e-6)
-            current_fps = 1.0 / dt
+            current_fps = 1.0 / max(now - previous_time, 1e-6)
             previous_time = now
-            smoothed_fps = current_fps if smoothed_fps == 0 else (0.9 * smoothed_fps + 0.1 * current_fps)
-
+            smoothed_fps = current_fps if smoothed_fps == 0 else 0.9 * smoothed_fps + 0.1 * current_fps
             cv2.putText(
-                frame,
-                f"Faces: {len(faces)} | FPS: {smoothed_fps:.1f}",
-                (16, 30),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.7,
-                (0, 255, 255),
-                2,
-                cv2.LINE_AA,
+                frame, f"Faces: {count} | FPS: {smoothed_fps:.1f}", (16, 30),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2, cv2.LINE_AA,
             )
-
             cv2.imshow(window_name, frame)
-            key = cv2.waitKey(1) & 0xFF
-            if key in (ord("q"), 27):
+            if cv2.waitKey(1) & 0xFF in (ord("q"), 27):
                 break
     finally:
         cap.release()
-        cv2.destroyAllWindows()
+        if window_open:
+            cv2.destroyAllWindows()
 
+
+def main(argv=None) -> int:
+    args = parse_args(argv)
+    try:
+        if args.image is not None:
+            output = image_output_path(args.image, args.output)
+            count = run_image(args.image, output, load_detector(args.confidence))
+            print(f"Faces: {count}. Saved annotated image to {output}")
+        else:
+            run_camera(args, load_detector(args.confidence))
+    except (OSError, RuntimeError, ValueError, cv2.error) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        return 130
     return 0
 
 

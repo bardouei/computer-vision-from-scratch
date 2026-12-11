@@ -1,0 +1,39 @@
+name: Python CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [face-detaction, pose-coach, road-defect-segmentation]
+    defaults:
+      run:
+        working-directory: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install OpenCV system dependencies
+        run: sudo apt-get update && sudo apt-get install -y libgl1
+      - name: Install face or pose project
+        if: matrix.project != 'road-defect-segmentation'
+        run: python -m pip install -r requirements.txt
+      - name: Test face or pose project
+        if: matrix.project != 'road-defect-segmentation'
+        run: python -m unittest discover -s tests -v
+      - name: Build road project wheel
+        if: matrix.project == 'road-defect-segmentation'
+        run: python -m pip wheel --no-deps . --wheel-dir "$RUNNER_TEMP/road-wheel"
+      - name: Install road pipeline test dependencies
+        if: matrix.project == 'road-defect-segmentation'
+        run: python -m pip install pytest numpy opencv-python
+      - name: Test road project
+        if: matrix.project == 'road-defect-segmentation'
+        run: python -m pytest -q

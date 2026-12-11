@@ -4,13 +4,13 @@ import cv2
 import mediapipe as mp
 from .config import LEFT_HIP, LEFT_KNEE, LEFT_ANKLE
 from .counter import SquatCounter
-from .geometry import calculate_angle
+from .geometry import knee_angle_for_frame
 from .model import create_landmarker, ensure_model
 from .overlay import draw_info_panel, draw_pose
 
 
 def run(camera_index=0, model_path=None):
-    model_path = ensure_model() if model_path is None else ensure_model(model_path)
+    model_path = ensure_model(model_path)
     camera = cv2.VideoCapture(camera_index)
     if not camera.isOpened():
         camera.release()
@@ -24,9 +24,8 @@ def run(camera_index=0, model_path=None):
         with create_landmarker(model_path) as landmarker:
             while True:
                 success, frame = camera.read()
-                if not success:
-                    print("Could not read frame from webcam.")
-                    break
+                if not success or frame is None:
+                    raise RuntimeError("Could not read frame from webcam.")
                 frame = cv2.flip(frame, 1)
                 rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
                 image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
@@ -38,13 +37,14 @@ def run(camera_index=0, model_path=None):
                 if result.pose_landmarks:
                     landmarks = result.pose_landmarks[0]
                     hip, knee, ankle = (landmarks[i] for i in (LEFT_HIP, LEFT_KNEE, LEFT_ANKLE))
-                    knee_angle = calculate_angle((hip.x, hip.y), (knee.x, knee.y),
-                                                 (ankle.x, ankle.y))
-                    draw_pose(frame, hip, knee, ankle, knee_angle)
+                    height, width = frame.shape[:2]
+                    knee_angle = knee_angle_for_frame(hip, knee, ankle, width, height)
+                    if knee_angle is not None:
+                        draw_pose(frame, hip, knee, ankle, knee_angle)
                 counter.update(knee_angle)
                 draw_info_panel(frame, counter, knee_angle)
                 cv2.imshow("AI Squat Pose Coach", frame)
-                if cv2.waitKey(1) & 0xFF == ord("q"):
+                if cv2.waitKey(1) & 0xFF in (ord("q"), 27):
                     break
     finally:
         camera.release()

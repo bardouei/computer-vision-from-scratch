@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "road-defect-segmentation"
+version = "0.1.0"
+description = "Road pothole segmentation with pretrained SegFormer"
+requires-python = ">=3.10,<3.15"
+dependencies = ["torch>=2.2", "transformers>=4.44,<5", "huggingface-hub>=0.25", "opencv-python>=4.8", "numpy>=1.26", "Pillow>=10", "safetensors>=0.4"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+road-defect-segmentation = "road_defect_segmentation.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]

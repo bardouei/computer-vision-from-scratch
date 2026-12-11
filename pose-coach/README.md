@@ -1,73 +1,44 @@
 # AI Squat Pose Coach
 
-A modular Python application that counts squats from a webcam using MediaPipe Pose Landmarker and OpenCV.
+A webcam application that counts squats using MediaPipe Pose Landmarker, OpenCV and an angle-based state machine. The [MediaPipe Pose Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker) provides the landmarks.
 
-## Requirements
+## Install
 
-- Python 3.10+ (use a Python/OS combination supported by MediaPipe)
-- Webcam and permission to use it
-- Internet access on first run (downloads the lite `.task` model)
+Inside `pose-coach`, use a Python version with a MediaPipe wheel for your OS and architecture. Python 3.12 is a good starting point.
 
-## Setup
-
-```bash
-python -m venv .venv
-source .venv/bin/activate       # macOS/Linux
-# Windows PowerShell: .venv\Scripts\Activate.ps1
+```sh
+python3.12 -m venv .venv
+source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
+On PowerShell, activate with `.venv\Scripts\Activate.ps1`.
+
 ## Run
 
-```bash
+```sh
 python -m squat_coach
-# or: squat-coach
-# Other camera or local model:
-python -m squat_coach --camera 1 --model /path/to/pose_landmarker_lite.task
+squat-coach --camera 1
+python -m squat_coach --model /path/to/pose_landmarker_lite.task
 ```
 
-Stand sideways to the camera with the left leg visible. Press **Q** to exit. The status panel shows the repetition count, squat state, knee angle and feedback. The model is cached at `~/.cache/ai-squat-pose-coach/pose_landmarker_lite.task` by default.
+Stand sideways so the left hip, knee and ankle are visible. Press **Q** or **Esc** to exit. Grant camera permission if your OS asks. The model in this checkout is used by default. When running an installed copy without that file, the app checks its cache at `~/.cache/ai-squat-pose-coach/pose_landmarker_lite.task` and downloads a copy when required. An explicit `--model` must be an existing MediaPipe task archive.
 
-## Counting logic
+## How counting works
 
-- **DOWN:** knee angle strictly below 100°.
-- **UP:** knee angle strictly above 160°.
-- A repetition is counted when the knee returns to **UP** after a **DOWN** detection.
-- Between these thresholds the state is **MOVING**.
-- If the pose is missing, counting state is preserved until tracking resumes.
+1. MediaPipe estimates the left hip, knee and ankle. Any reported visibility or presence below 0.5 discards the measurement.
+2. The app scales x by image width and y by height before measuring the knee angle. This preserves the geometry of rectangular frames.
+3. An angle below 100° sets `DOWN`. An angle above 160° sets `UP`. The inclusive range between the thresholds sets `MOVING`.
+4. A transition back to `UP` after reaching `DOWN` increments the count once. Missing measurements preserve the count and the previous tracking state.
 
-These are simple geometric thresholds, **not** a clinical or biomechanical technique assessment. Visibility and camera angle affect results. The left-side landmarks are used, matching the original implementation.
+These thresholds give geometric feedback from a side view. Camera angle, hidden joints and loss of tracking affect the result. If someone leaves the camera view after reaching `DOWN`, the next upright measurement can finish that repetition.
 
-## Files
+## Code and tests
 
-```text
-src/squat_coach/
-  __main__.py   CLI entrypoint
-  app.py        camera loop + inference orchestration
-  config.py     constants and landmark IDs
-  counter.py    repetition-counting state machine
-  geometry.py   pure angle/pixel helpers
-  model.py      MediaPipe model download and setup
-  overlay.py    OpenCV drawing
-  __init__.py
- tests/         standard-library unittest tests
- pyproject.toml package configuration
- requirements.txt
- .gitignore
-```
+`app.py` owns the camera and frame loop. `geometry.py` measures angles, `counter.py` handles counting, `model.py` finds or caches model weights, and `overlay.py` renders feedback.
 
-## Tests
-
-```bash
+```sh
 python -m unittest discover -s tests -v
 ```
 
-## Troubleshooting
-
-- **Camera unavailable:** allow camera access for Terminal/Python and try `--camera 1`.
-- **Model download error:** check connectivity or supply a local model through `--model`.
-- **Detection not stable:** move back so hip, knee and ankle are in frame, with sufficient lighting and a side view.
-
-## What changed from the single-file version?
-
-Logic was divided by responsibility, installation and CLI were added, the model cache is independent of the working directory, camera cleanup is explicit, and angle calculation gracefully handles degenerate points. No new pose assessment claims are introduced.
+The suites exercise angle calculations, confidence thresholds, counting transitions, bundled model selection and cache recovery. [Test commands for all three projects](../TESTING.md)

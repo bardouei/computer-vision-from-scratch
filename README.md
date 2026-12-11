@@ -1,80 +1,27 @@
-
 # Computer Vision From Scratch
 
-A portfolio repository containing three computer-vision projects built and trained from scratch using TensorFlow and OpenCV.
+Three Python projects illustrate how to build computer-vision applications around pretrained models. Each owns its inputs, inference and output handling. The Python inference pipelines are implemented here, and model weights are sourced from UniFace, MediaPipe and Hugging Face.
 
-## Projects
-
-| Project | Task | Description |
+| Project | Pipeline | Inputs and outputs |
 |---|---|---|
-| `01-face-detection` | Object Detection | Detects faces in images and live webcam video by drawing bounding boxes around each face. |
-| `02-pose-coach` | Pose Estimation | Detects human body keypoints and analyzes exercise form, such as squat repetition counting and knee-angle feedback. |
-| `03-road-defect-segmentation` | Semantic Segmentation | Identifies road cracks and potholes pixel by pixel to support road-condition monitoring. |
+| [Face Detection](face-detaction/README.md) | UniFace YOLOv8 and ONNX Runtime | Webcam preview or an annotated image with boxes and five landmarks per face |
+| [Pose Coach](pose-coach/README.md) | MediaPipe Pose Landmarker and a squat state machine | Webcam preview, knee angle and repetition count |
+| [Road Defect Segmentation](road-defect-segmentation/README.md) | SegFormer and mask postprocessing | Image, video or webcam, with a mask and coverage report for images and an optional overlay MP4 for video |
 
-## Technologies
+## Install and run
 
-- Python
-- TensorFlow / Keras
-- OpenCV
-- NumPy
-- Matplotlib
+Use Python 3.12 when starting a new environment. Enter the subproject directory and install its own requirements. The projects have different inference dependencies, so give each one a virtual environment.
 
-## Repository Structure
-
-```text
-computer-vision-from-scratch/
-├── 01-face-detection/
-│   ├── data/
-│   ├── models/
-│   ├── notebooks/
-│   ├── src/
-│   ├── outputs/
-│   └── README.md
-├── 02-pose-coach/
-│   ├── data/
-│   ├── models/
-│   ├── notebooks/
-│   ├── src/
-│   ├── outputs/
-│   └── README.md
-├── 03-road-defect-segmentation/
-│   ├── data/
-│   ├── models/
-│   ├── notebooks/
-│   ├── src/
-│   ├── outputs/
-│   └── README.md
-└── README.md
+```sh
+cd pose-coach
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m squat_coach
 ```
 
-## Goals
+See each guide for platform requirements, CLI options, model sources and examples. The face and pose weights are included in a source checkout. Road Defect downloads a pinned checkpoint on first use and can load it from a local snapshot later.
 
-- Build computer-vision models without relying on pretrained model weights.
-- Prepare and augment image datasets.
-- Train and evaluate models using suitable metrics.
-- Deploy each model on images, videos, or live webcam input.
-- Document limitations and improvements for future versions.
+## Tests
 
-## Installation
-
-```bash
-git clone https://github.com/YOUR-USERNAME/computer-vision-from-scratch.git
-cd computer-vision-from-scratch
-pip install -r requirements.txt
-```
-
-## Results
-
-Each project includes its own README with:
-
-- Dataset details
-- Model architecture
-- Training process
-- Evaluation metrics
-- Sample predictions
-- Instructions for running the project
-
-## Author
-
-Your Name  
-GitHub: [YOUR-USERNAME](https://github.com/YOUR-USERNAME)
+The automated suites use fixed coordinates, fixture detections, synthetic files and temporary directories. They cover behavior that previously caused incorrect squat states or overwrote an input video. [Run the tests and live-model checks](TESTING.md)
