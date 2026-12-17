@@ -9,3 +9,16 @@ venv/
 build/
 dist/
 outputs/
+
+# Operating system files
+Thumbs.db
+desktop.ini
+
+# Python
+.mypy_cache/
+.ruff_cache/
+
+# Local configuration
+.env
+.env.local
+.env.*.local
