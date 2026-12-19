@@ -2,13 +2,13 @@
 
 Use an isolated Python environment per subproject. Run the corresponding command from that project's directory.
 
-| Project | Deterministic tests | Extra test dependency |
+| Project | Install in the project's virtual environment | Test command |
 |---|---|---|
-| Face Detection | `python -m unittest discover -s tests -v` | None |
-| Pose Coach | `python -m unittest discover -s tests -v` | None |
-| Road Defect | `python -m pytest -q` | Install `-e '.[dev]'` |
+| Face Detection | `python -m pip install -r requirements.txt` | `python -m unittest discover -s tests -v` |
+| Pose Coach | `python -m pip install -r requirements.txt` | `python -m unittest discover -s tests -v` |
+| Road Defect | `python -m pip install pytest numpy opencv-python` | `python -m pytest -q` |
 
-The three suites also run independently in CI with Python 3.12. They use temporary files or in-memory fixtures and run without a webcam. The Road Defect suite uses an OpenCV MP4 writer to exercise the real video file path. Its fixture tests need OpenCV, NumPy and pytest. The PyTorch stack is required for real inference.
+The three suites also run independently in CI with Python 3.12. They use temporary files or in-memory fixtures and run without a webcam. The Road Defect tests use a fixture model and write a temporary MP4 with OpenCV. Pytest loads the package from `src` using the project's `pyproject.toml`. For real inference, follow the [Road Defect installation guide](road-defect-segmentation/README.md#install) before running the smoke checks.
 
 ## Real-model smoke checks
 
