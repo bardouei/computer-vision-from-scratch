@@ -1,6 +1,10 @@
 """Squat repetition state machine (independent of camera and ML)."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from time import monotonic
+
 from .config import UP_ANGLE, DOWN_ANGLE
+
+TRACKING_TIMEOUT_SECONDS = 1.0
 
 
 @dataclass
@@ -11,6 +15,7 @@ class SquatCounter:
     state: str = "UP"
     reached_bottom: bool = False
     feedback: str = "Stand sideways in the camera"
+    _last_valid_at: float | None = field(default=None, init=False, repr=False, compare=False)
 
     def __post_init__(self):
         if self.down_angle >= self.up_angle:
@@ -19,11 +24,21 @@ class SquatCounter:
     def update(self, angle):
         """Count a rep when returning upright after reaching squat depth.
 
-        Missing/invalid measurements do not modify the state.
+        Brief gaps preserve progress. Expire stale tracking before processing
+        a new measurement, even when the camera delivered no intervening frames.
         """
+        now = monotonic()
+        if self._last_valid_at is not None and now - self._last_valid_at >= TRACKING_TIMEOUT_SECONDS:
+            self.reached_bottom = False
+            self.state = "LOST"
+            self._last_valid_at = None
+
         if angle is None or not 0 <= angle <= 180:
             self.feedback = "Move into camera view"
-        elif angle > self.up_angle:
+            return self
+
+        self._last_valid_at = now
+        if angle > self.up_angle:
             self.state = "UP"
             if self.reached_bottom:
                 self.count += 1

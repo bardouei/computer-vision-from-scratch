@@ -29,9 +29,9 @@ Stand sideways so the left hip, knee and ankle are visible. Press **Q** or **Esc
 1. MediaPipe estimates the left hip, knee and ankle. Any reported visibility or presence below 0.5 discards the measurement.
 2. The app scales x by image width and y by height before measuring the knee angle. This preserves the geometry of rectangular frames.
 3. An angle below 100° sets `DOWN`. An angle above 160° sets `UP`. The inclusive range between the thresholds sets `MOVING`.
-4. A transition back to `UP` after reaching `DOWN` increments the count once. Missing measurements preserve the count and the previous tracking state.
+4. A transition back to `UP` after reaching `DOWN` increments the count once. Short tracking gaps preserve the current repetition.
 
-These thresholds give geometric feedback from a side view. Camera angle, hidden joints and loss of tracking affect the result. If someone leaves the camera view after reaching `DOWN`, the next upright measurement can finish that repetition.
+These thresholds give geometric feedback from a side view. Camera angle, hidden joints and loss of tracking affect the result. After one second without a valid angle, the counter drops the unfinished repetition and keeps the completed count. While measurements remain missing, the panel shows `LOST`. If the camera stalls, the same timeout applies when frames resume.
 
 ## Code and tests
 
