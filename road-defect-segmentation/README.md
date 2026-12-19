@@ -51,9 +51,13 @@ A custom repository or export needs SegFormer configuration, SafeTensors weights
 | `app.py` | File and camera handling, file publishing and pipeline orchestration |
 | `geometry.py`, `overlay.py` | Connected components, mask statistics and rendering |
 
+To run the tests in a fresh virtual environment, start in `road-defect-segmentation` and use the same dependencies as CI. The tests use a fixture model and run without PyTorch or a checkpoint download.
+
 ```sh
-python -m pip install -e '.[dev]'
+python -m pip install pytest numpy opencv-python
 python -m pytest -q
 ```
+
+For both tests and real inference, install the full project with `python -m pip install -e '.[dev]'` instead, then run the same pytest command.
 
 The tests cover mask processing, model label resolution, input-alias protection, headless image and video output, and preserving existing output when inference fails. Network access is optional for the checks in [Testing](../TESTING.md).
