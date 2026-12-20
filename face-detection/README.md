@@ -4,7 +4,7 @@
 
 ## نصب
 
-از پوشهٔ `face-detaction` اجرا کنید. Python 3.11 یا 3.12 پیشنهاد می‌شود.
+از پوشهٔ `face-detection` اجرا کنید. Python 3.11 یا 3.12 پیشنهاد می‌شود.
 
 ```sh
 python3.12 -m venv .venv
