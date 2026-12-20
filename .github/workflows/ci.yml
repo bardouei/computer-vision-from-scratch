@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [face-detaction, pose-coach, road-defect-segmentation]
+        project: [face-detection, pose-coach, road-defect-segmentation]
     defaults:
       run:
         working-directory: ${{ matrix.project }}
