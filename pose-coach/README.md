@@ -31,7 +31,7 @@ Stand sideways so the left hip, knee and ankle are visible. Press **Q** or **Esc
 3. An angle below 100° sets `DOWN`. An angle above 160° sets `UP`. The inclusive range between the thresholds sets `MOVING`.
 4. A transition back to `UP` after reaching `DOWN` increments the count once. Short tracking gaps preserve the current repetition.
 
-These thresholds give geometric feedback from a side view. Camera angle, hidden joints and loss of tracking affect the result. After one second without a valid angle, the counter drops the unfinished repetition and keeps the completed count. While measurements remain missing, the panel shows `LOST`. If the camera stalls, the same timeout applies when frames resume.
+These thresholds give geometric feedback from a side view. Camera angle, hidden joints and loss of tracking affect the result. Once a full second has elapsed since the last valid angle, the counter drops the unfinished repetition and keeps the completed count. While measurements remain missing, the panel shows `LOST`. If the camera stalls, the same timeout applies when frames resume.
 
 ## Code and tests
 
@@ -41,4 +41,4 @@ These thresholds give geometric feedback from a side view. Camera angle, hidden 
 python -m unittest discover -s tests -v
 ```
 
-The suites exercise angle calculations, confidence thresholds, counting transitions, bundled model selection and cache recovery. [Test commands for all three projects](../TESTING.md)
+The tests cover angle calculations, confidence thresholds, counting transitions, bundled model selection and cache recovery. Tracking integration tests feed synthetic landmarks through angle measurement and repetition counting, using a mocked monotonic clock to verify dropouts, recovery and the timeout boundary. These tests run without a camera or real-time waits. [Test commands for all three projects](../TESTING.md)
