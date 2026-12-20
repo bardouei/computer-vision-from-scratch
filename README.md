@@ -26,6 +26,14 @@ python -m squat_coach
 
 See each guide for platform requirements, CLI options, model sources and examples. The face and pose weights are included in a source checkout. Road Defect downloads a pinned checkpoint on first use and can load it from a local snapshot later.
 
-## Tests
+## Sample inputs and outputs
+
+These examples use controlled test inputs. You can reproduce them without a camera or a model download.
+
+| Pipeline | Input | Expected result |
+|---|---|---|
+| [Face detection](face-detection/tests/test_app.py#L20-L33) | A blank `input.png` and one simulated detection with five landmarks | The count is `1`. The app writes `input_faces.png` and leaves the source unchanged. |
+| [Pose coach](pose-coach/tests/test_counter.py#L7-L18) | Knee angles of 170°, 130°, 90°, 130°, 170° | One repetition, ending in `UP`. A shallower sequence of 170°, 125°, 170° counts zero. |
+| [Road segmentation](road-defect-segmentation/tests/test_pipeline.py#L35-L45) | A 360 × 160 frame with a simulated 10 × 10 crack mask | The JSON report records 100 defect pixels and 0.17% coverage. The app saves the mask and overlay separately. |
 
 The automated suites use fixed coordinates, fixture detections, synthetic files and temporary directories. They cover behavior that previously caused incorrect squat states or overwrote an input video. [Run the tests and live-model checks](TESTING.md)
