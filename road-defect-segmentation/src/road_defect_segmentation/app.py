@@ -1,6 +1,8 @@
 """Image, video and camera inference workflows."""
 from pathlib import Path
 import json
+import shutil
+import stat
 import tempfile
 
 import cv2
@@ -37,9 +39,54 @@ def run_image(source, output, segmenter, threshold=0.5, alpha=0.45, min_area=50)
         if not cv2.imwrite(str(mask_path), mask):
             raise RuntimeError("Could not write mask")
         stats_path.write_text(json.dumps(stats, indent=2) + "\n", encoding="utf-8")
-        for path in (overlay_path, mask_path, stats_path):
-            path.replace(output / path.name)
+        _publish_image_outputs(output, (overlay_path, mask_path, stats_path))
     print(f"Saved results to: {output}")
+
+
+def _publish_image_outputs(output, staged):
+    """Undo partial replacements if a later file cannot be published."""
+    backups = Path(tempfile.mkdtemp(prefix=".road-backup-", dir=output))
+    pending = []
+    published = []
+    keep_backups = False
+    try:
+        # Check all destinations and save the old set before replacing any file.
+        for path in staged:
+            target = output / path.name
+            try:
+                mode = target.lstat().st_mode
+            except FileNotFoundError:
+                backup = None
+            else:
+                if not (stat.S_ISREG(mode) or stat.S_ISLNK(mode)):
+                    raise OSError(f"Cannot replace non-file output: {target}")
+                backup = backups / path.name
+                shutil.copy2(target, backup, follow_symlinks=False)
+            pending.append((path, target, backup))
+
+        for path, target, backup in pending:
+            path.replace(target)
+            published.append((target, backup))
+    except OSError as error:
+        failures = []
+        for target, backup in reversed(published):
+            try:
+                if backup is None:
+                    target.unlink(missing_ok=True)
+                else:
+                    backup.replace(target)
+            except OSError as restore_error:
+                failures.append(f"{target}: {restore_error}")
+        if failures:
+            keep_backups = True
+            raise RuntimeError(
+                f"Image output rollback failed ({', '.join(failures)}). "
+                f"Recovery files retained in {backups}"
+            ) from error
+        raise
+    finally:
+        if not keep_backups:
+            shutil.rmtree(backups)
 
 
 def validate_video_output(source, output):
