@@ -23,6 +23,10 @@ python -m road_defect_segmentation --camera 0
 
 Image mode writes `<stem>_overlay.png`, `<stem>_mask.png` and `<stem>_stats.json` under the output directory. The JSON contains `defect_pixels`, `coverage_percent` and the chosen `label`. The mask is aligned to the original image with values 0 and 255.
 
+Before loading the model, the CLI checks the output directory and all three file paths. For example, a directory at `<stem>_mask.png` stops the command before any model download. The program checks the destinations again when saving the results.
+
+When replacing image results, allow space for temporary copies of the previous files. If a file replacement fails, the program restores earlier files and removes new ones from that run. If recovery also fails, the error gives the location of the remaining backups. Wait for the command to finish before reading the three files together.
+
 Video and webcam mode open a preview unless `--no-display` is set. Press **Q** or **Esc** to finish a preview. Pass an `.mp4` output path to record the overlay. The program refuses to use the input video or its aliases as output. It writes the recording to a temporary sibling file, publishing the result only after the writer closes. OpenCV writes the annotated video frames without the source audio track.
 
 Use `--threshold` to select the minimum class probability, `--min-area` to remove small connected regions and `--alpha` to change overlay opacity. Device selection is `auto`, `cpu`, `mps` or `cuda`. Try `--device cpu` if the optional accelerator is unavailable.

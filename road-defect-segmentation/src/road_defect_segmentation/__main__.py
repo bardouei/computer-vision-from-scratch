@@ -5,7 +5,7 @@ from pathlib import Path
 
 import cv2
 
-from .app import run_image, run_stream, validate_video_output
+from .app import run_image, run_stream, validate_image_output, validate_video_output
 from .config import Settings
 
 
@@ -38,19 +38,22 @@ def main(argv=None):
     if args.video and not args.video.is_file():
         parser.error(f"Video not found: {args.video}")
 
-    from .model import RoadSegmenter
-
     stream = args.video if args.video is not None else (defaults.camera if args.camera is None else args.camera)
     try:
-        if args.image is None:
+        if args.image is not None:
+            image_output = validate_image_output(args.image, args.output or "outputs")
+        else:
             validate_video_output(stream, args.output)
+
+        from .model import RoadSegmenter
+
         segmenter = RoadSegmenter(
             model_id=args.model, device=args.device, label=args.label, revision=args.revision,
             model_subfolder=args.model_subfolder, processor_subfolder=args.processor_subfolder,
             local_files_only=args.local_files_only,
         )
-        if args.image:
-            run_image(args.image, args.output or "outputs", segmenter, args.threshold, args.alpha, args.min_area)
+        if args.image is not None:
+            run_image(args.image, image_output, segmenter, args.threshold, args.alpha, args.min_area)
         else:
             run_stream(stream, segmenter, args.threshold, args.alpha, args.min_area,
                        output=args.output, display=not args.no_display)

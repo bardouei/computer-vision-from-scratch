@@ -1,6 +1,8 @@
 """Image, video and camera inference workflows."""
 from pathlib import Path
 import json
+import shutil
+import stat
 import tempfile
 
 import cv2
@@ -17,6 +19,35 @@ def process_frame(frame, segmenter, threshold=0.5, alpha=0.45, min_area=50):
     return preview, mask * 255, stats
 
 
+def _image_output_paths(source, directory):
+    return (
+        directory / f"{source.stem}_overlay.png",
+        directory / f"{source.stem}_mask.png",
+        directory / f"{source.stem}_stats.json",
+    )
+
+
+def _has_replaceable_output(target):
+    """Return whether a file needs backing up, rejecting non-file destinations."""
+    try:
+        mode = target.lstat().st_mode
+    except FileNotFoundError:
+        return False
+    if not (stat.S_ISREG(mode) or stat.S_ISLNK(mode)):
+        raise OSError(f"Cannot replace non-file output: {target}")
+    return True
+
+
+def validate_image_output(source, output):
+    """Check destinations before loading the model, without creating any files."""
+    directory = Path(output)
+    if (directory.exists() or directory.is_symlink()) and not directory.is_dir():
+        raise NotADirectoryError(f"Image output must be a directory: {directory}")
+    for target in _image_output_paths(Path(source), directory):
+        _has_replaceable_output(target)
+    return directory
+
+
 def run_image(source, output, segmenter, threshold=0.5, alpha=0.45, min_area=50):
     source = Path(source)
     frame = cv2.imread(str(source))
@@ -28,18 +59,55 @@ def run_image(source, output, segmenter, threshold=0.5, alpha=0.45, min_area=50)
 
     # Encode all three outputs before publishing them to the destination.
     with tempfile.TemporaryDirectory(prefix=".road-", dir=output) as directory:
-        temporary = Path(directory)
-        overlay_path = temporary / f"{source.stem}_overlay.png"
-        mask_path = temporary / f"{source.stem}_mask.png"
-        stats_path = temporary / f"{source.stem}_stats.json"
+        overlay_path, mask_path, stats_path = _image_output_paths(source, Path(directory))
         if not cv2.imwrite(str(overlay_path), preview):
             raise RuntimeError("Could not write overlay")
         if not cv2.imwrite(str(mask_path), mask):
             raise RuntimeError("Could not write mask")
         stats_path.write_text(json.dumps(stats, indent=2) + "\n", encoding="utf-8")
-        for path in (overlay_path, mask_path, stats_path):
-            path.replace(output / path.name)
+        _publish_image_outputs(output, (overlay_path, mask_path, stats_path))
     print(f"Saved results to: {output}")
+
+
+def _publish_image_outputs(output, staged):
+    """Undo partial replacements if a later file cannot be published."""
+    backups = Path(tempfile.mkdtemp(prefix=".road-backup-", dir=output))
+    pending = []
+    published = []
+    keep_backups = False
+    try:
+        # Recheck here because destinations may have changed during inference.
+        for path in staged:
+            target = output / path.name
+            backup = None
+            if _has_replaceable_output(target):
+                backup = backups / path.name
+                shutil.copy2(target, backup, follow_symlinks=False)
+            pending.append((path, target, backup))
+
+        for path, target, backup in pending:
+            path.replace(target)
+            published.append((target, backup))
+    except OSError as error:
+        failures = []
+        for target, backup in reversed(published):
+            try:
+                if backup is None:
+                    target.unlink(missing_ok=True)
+                else:
+                    backup.replace(target)
+            except OSError as restore_error:
+                failures.append(f"{target}: {restore_error}")
+        if failures:
+            keep_backups = True
+            raise RuntimeError(
+                f"Image output rollback failed ({', '.join(failures)}). "
+                f"Recovery files retained in {backups}"
+            ) from error
+        raise
+    finally:
+        if not keep_backups:
+            shutil.rmtree(backups)
 
 
 def validate_video_output(source, output):
