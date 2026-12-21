@@ -185,6 +185,28 @@ def test_cli_rejects_collision_before_loading_model(video, monkeypatch, capsys):
     assert "different" in capsys.readouterr().err
 
 
+def test_cli_rejects_invalid_image_output_before_loading_model(tmp_path, image, monkeypatch, capsys):
+    from road_defect_segmentation import model
+
+    output = tmp_path / "result"
+    mask = output / "image_mask.png"
+    mask.mkdir(parents=True)
+    overlay = output / "image_overlay.png"
+    stats = output / "image_stats.json"
+    overlay.write_bytes(b"previous overlay")
+    stats.write_bytes(b'{"label": "previous"}\n')
+
+    def unexpected(**kwargs):
+        pytest.fail("A rejected CLI invocation must not download or construct a model")
+
+    monkeypatch.setattr(model, "RoadSegmenter", unexpected)
+    assert cli.main(["--image", str(image), "--output", str(output)]) == 1
+    assert "image_mask.png" in capsys.readouterr().err
+    assert overlay.read_bytes() == b"previous overlay"
+    assert stats.read_bytes() == b'{"label": "previous"}\n'
+    assert mask.is_dir()
+
+
 def test_model_label_resolution_uses_metadata():
     assert resolve_class({0: "unlabeled", 1: "crack", 2: "potholes"}, "POTHOLE") == 2
     assert resolve_class({"1": "cracks"}, "crack") == 1
