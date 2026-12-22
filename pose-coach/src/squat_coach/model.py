@@ -2,15 +2,29 @@
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from urllib.request import urlretrieve
-from zipfile import is_zipfile
+from zipfile import BadZipFile, ZipFile
 
 from .config import MODEL_PATH, MODEL_URL
 
 BUNDLED_MODEL = Path(__file__).resolve().parents[2] / "pose_landmarker_lite.task"
+_REQUIRED_MODEL_ENTRIES = ("pose_detector.tflite", "pose_landmarks_detector.tflite")
 
 
 def _usable(path):
-    return path.is_file() and is_zipfile(path)
+    try:
+        if not path.is_file():
+            return False
+        with ZipFile(path) as archive:
+            for name in _REQUIRED_MODEL_ENTRIES:
+                entry = archive.getinfo(name)
+                if entry.is_dir() or not entry.file_size or not entry.compress_size:
+                    return False
+                # Check the local header and entry bounds without reading the weights.
+                with archive.open(entry):
+                    pass
+    except (BadZipFile, KeyError, OSError, RuntimeError, UnicodeError):
+        return False
+    return True
 
 
 def ensure_model(path=None):
